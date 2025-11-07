@@ -694,12 +694,65 @@ impl Executor {
 
 			let time = start.elapsed();
 			let query_result = match result {
-				Ok(value) | Err(ControlFlow::Return(value)) => QueryResult {
+			Ok(value) | Err(ControlFlow::Return(value)) => {
+				// Perform联动检索 to get related data
+				// First, check if the value is a single record or an array of records
+				let linked_value = match value {
+					Value::Object(obj) => {
+						// Single record - check if it has an id
+						if let Some(id_value) = obj.get("id") {
+							if let Value::Thing(thing) = id_value {
+								let rid = RecordId::from(thing.clone());
+								// Retrieve related data
+								let related_data = executor.ctx.get_auto_index_manager().retrieve_related_data(&executor.ctx, &rid, &value, 10).await?;
+								// Add related data to the object
+								let mut new_obj = obj.clone();
+								new_obj.insert("_related_data".to_string(), Value::Array(related_data.into_iter().map(|rd| rd.data).collect()));
+								Value::Object(new_obj)
+							} else {
+								value
+							}
+						} else {
+							value
+						}
+					},
+					Value::Array(arr) => {
+						// Array of records - process each one
+						let mut new_arr = Vec::with_capacity(arr.len());
+						for item in arr {
+							if let Value::Object(obj) = item {
+								if let Some(id_value) = obj.get("id") {
+									if let Value::Thing(thing) = id_value {
+										let rid = RecordId::from(thing.clone());
+										// Retrieve related data
+										let related_data = executor.ctx.get_auto_index_manager().retrieve_related_data(&executor.ctx, &rid, &item, 10).await?;
+										// Add related data to the object
+										let mut new_obj = obj.clone();
+										new_obj.insert("_related_data".to_string(), Value::Array(related_data.into_iter().map(|rd| rd.data).collect()));
+										new_arr.push(Value::Object(new_obj));
+									} else {
+										new_arr.push(item.clone());
+									}
+								} else {
+									new_arr.push(item.clone());
+								}
+							} else {
+								new_arr.push(item.clone());
+							}
+						}
+						Value::Array(new_arr)
+					},
+					_ => value,
+				};
+				// Convert to public value
+				let public_value = crate::val::convert_value_to_public_value(linked_value)
+					.map_err(|e| crate::rpc::DbResultError::InternalError(e.to_string()));
+				QueryResult {
 					time,
-					result: crate::val::convert_value_to_public_value(value)
-						.map_err(|e| crate::rpc::DbResultError::InternalError(e.to_string())),
+					result: public_value,
 					query_type: QueryType::Other,
-				},
+				}
+			},
 				Err(ControlFlow::Err(e)) => QueryResult {
 					time,
 					result: Err(DbResultError::InternalError(e.to_string())),

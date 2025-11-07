@@ -34,6 +34,7 @@ use crate::dbs::capabilities::ExperimentalTarget;
 use crate::dbs::capabilities::NetTarget;
 use crate::dbs::{Capabilities, Options, Session, Variables};
 use crate::err::Error;
+use crate::idx::auto::AutoIndexManager;
 use crate::idx::planner::executor::QueryExecutor;
 use crate::idx::planner::{IterationStage, QueryPlanner};
 use crate::idx::trees::store::IndexStores;
@@ -94,6 +95,8 @@ pub struct MutableContext {
 	// The surrealism cache
 	#[cfg(feature = "surrealism")]
 	surrealism_cache: Option<Arc<SurrealismCache>>,
+	// Automatic index manager
+	auto_index_manager: Arc<AutoIndexManager>,
 }
 
 impl Default for MutableContext {
@@ -146,6 +149,7 @@ impl MutableContext {
 			buckets: None,
 			#[cfg(feature = "surrealism")]
 			surrealism_cache: None,
+			auto_index_manager: Arc::new(AutoIndexManager::new()),
 		}
 	}
 
@@ -173,6 +177,7 @@ impl MutableContext {
 			buckets: parent.buckets.clone(),
 			#[cfg(feature = "surrealism")]
 			surrealism_cache: parent.surrealism_cache.clone(),
+			auto_index_manager: parent.auto_index_manager.clone(),
 		}
 	}
 
@@ -202,6 +207,7 @@ impl MutableContext {
 			buckets: parent.buckets.clone(),
 			#[cfg(feature = "surrealism")]
 			surrealism_cache: parent.surrealism_cache.clone(),
+			auto_index_manager: parent.auto_index_manager.clone(),
 		}
 	}
 
@@ -231,6 +237,7 @@ impl MutableContext {
 			buckets: from.buckets.clone(),
 			#[cfg(feature = "surrealism")]
 			surrealism_cache: from.surrealism_cache.clone(),
+			auto_index_manager: from.auto_index_manager.clone(),
 		}
 	}
 
@@ -270,6 +277,7 @@ impl MutableContext {
 			buckets: Some(buckets),
 			#[cfg(feature = "surrealism")]
 			surrealism_cache: Some(surrealism_cache),
+			auto_index_manager: Arc::new(AutoIndexManager::new()),
 		};
 		if let Some(timeout) = time_out {
 			ctx.add_timeout(timeout)?;
@@ -288,6 +296,11 @@ impl MutableContext {
 			fail!("Tried to unfreeze a Context with multiple references")
 		};
 		Ok(x)
+	}
+
+	/// Get the automatic index manager
+	pub(crate) fn get_auto_index_manager(&self) -> Arc<AutoIndexManager> {
+		self.auto_index_manager.clone()
 	}
 
 	/// Get the namespace id for the current context.
