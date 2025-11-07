@@ -44,10 +44,21 @@ pub struct Record {
 	pub(crate) metadata: Option<Metadata>,
 	/// The actual data stored in the record
 	pub(crate) data: Data,
+	/// The version of this record
+	pub(crate) version: u64,
 }
 
 // Enable revisioned serialization for the Record type
 impl_kv_value_revisioned!(Record);
+
+impl Default for Record {
+	fn default() -> Self {
+		Self {
+			metadata: None,
+			data: Data::Mutable(Value::Object(Object::default())),
+			version: 0,
+		}
+	}
 
 impl Record {
 	/// Creates a new record with the given data and no metadata
@@ -63,6 +74,7 @@ impl Record {
 		Self {
 			metadata: None,
 			data,
+			version: 0,
 		}
 	}
 

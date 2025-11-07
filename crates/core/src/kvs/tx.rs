@@ -1664,14 +1664,28 @@ impl TableProvider for Transaction {
 		db: DatabaseId,
 		tb: &str,
 		id: &RecordIdKey,
-		record: Arc<Record>,
+		mut record: Arc<Record>,
 		version: Option<u64>,
 	) -> Result<()> {
+		// If no version is specified, increment from the current version
+		let new_version = if let Some(v) = version {
+			v
+		} else {
+			// Get current record to increment version
+			let current_record = self.get_record(ns, db, tb, id, None).await?;
+			current_record.version + 1
+		};
+		
+		// Create a new record with the updated version
+		let mut new_record = (*record).clone();
+		new_record.version = new_version;
+		let new_record_arc = Arc::new(new_record);
+		
 		// Set the value in the datastore
 		let key = crate::key::record::new(ns, db, tb, id);
-		self.set(&key, &record, version).await?;
+		self.set(&key, &new_record_arc, Some(new_version)).await?;
 		// Set the value in the cache
-		self.set_record_cache(ns, db, tb, id, record);
+		self.set_record_cache(ns, db, tb, id, new_record_arc);
 		// Return nothing
 		Ok(())
 	}
