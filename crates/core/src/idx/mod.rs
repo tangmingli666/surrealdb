@@ -1,3 +1,4 @@
+pub(crate) mod auto;
 pub(crate) mod ft;
 pub(crate) mod index;
 pub mod planner;

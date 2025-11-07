@@ -134,14 +134,16 @@ impl<'a> IndexOperation<'a> {
 		}
 		// Create the new index data
 		if let Some(n) = self.n.take() {
+			// Detect implicit relationships in the new data
+			self.ctx.get_auto_index_manager().detect_relationships(&self.ctx, &self.ix.table_name, &self.rid, &Value::Array(n.clone())).await?;
+			// Create index entries
 			let i = Indexable::new(n, self.ix);
 			for n in i {
 				if !n.is_all_none_or_null() {
 					let key = self.get_unique_index_key(&n)?;
 					if txn.putc(&key, self.rid, None).await.is_err() {
 						let key = self.get_unique_index_key(&n)?;
-						let rid: RecordId =
-							txn.get(&key, None).await?.expect("record should exist");
+						let rid: RecordId = txn.get(&key, None).await?.expect("record should exist");
 						return self.err_index_exists(rid, n);
 					}
 				}
@@ -173,6 +175,9 @@ impl<'a> IndexOperation<'a> {
 		}
 		// Create the new index data
 		if let Some(n) = self.n.take() {
+			// Detect implicit relationships in the new data
+			self.ctx.get_auto_index_manager().detect_relationships(self.rid, &n).await?;
+			// Create index entries
 			let i = Indexable::new(n, self.ix);
 			for n in i {
 				let key = self.get_non_unique_index_key(&n)?;
